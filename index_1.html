@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Editor Pipeline</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #060c17; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; min-height: 100vh; padding: 24px 20px; }
+h1 { font-size: 22px; font-weight: 600; color: #f1f5f9; letter-spacing: -0.02em; }
+.subtitle { font-size: 12px; color: #475569; margin-top: 2px; }
+.saving { color: #7c3aed; }
+.header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
+.header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+select, input { background: #0f172a; border: 1px solid #1e293b; color: #94a3b8; padding: 7px 10px; border-radius: 8px; font-size: 12px; outline: none; font-family: inherit; }
+.view-toggle { display: flex; background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 3px; gap: 2px; }
+.tab { background: transparent; border: none; color: #475569; padding: 5px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; font-weight: 500; }
+.tab.active { background: #1e293b; color: #e2e8f0; }
+.add-btn { background: #7c3aed; border: none; color: #fff; padding: 8px 16px; border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: 500; }
+.add-btn:hover { background: #6d28d9; }
+.refresh-btn { background: #1e293b; border: 1px solid #334155; color: #94a3b8; padding: 8px 12px; border-radius: 8px; font-size: 16px; cursor: pointer; }
+.error { color: #f87171; background: #2a1a1a; border: 1px solid #7f1d1d; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; }
+.loading { color: #475569; text-align: center; padding: 60px; font-size: 14px; }
+.empty { color: #334155; text-align: center; padding: 60px; font-size: 14px; }
+.board { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 16px; }
+.column { min-width: 195px; max-width: 210px; flex-shrink: 0; }
+.col-header { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; padding: 0 2px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.col-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; flex: 1; }
+.col-count { font-size: 11px; color: #334155; background: #1e293b; border-radius: 10px; padding: 1px 7px; }
+.card { background: #0f172a; border: 1px solid #1e293b; border-radius: 10px; padding: 12px; margin-bottom: 8px; cursor: pointer; transition: border-color 0.15s; }
+.card:hover { border-color: #334155; }
+.card-name { font-weight: 600; font-size: 13px; color: #f1f5f9; margin-bottom: 4px; }
+.card-type { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.card-next { font-size: 11px; color: #475569; margin-top: 6px; line-height: 1.4; }
+.card-platform { font-size: 11px; color: #334155; margin-top: 4px; }
+.list { display: flex; flex-direction: column; gap: 8px; }
+.list-row { background: #0f172a; border: 1px solid #1e293b; border-radius: 10px; padding: 14px 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.list-main { flex: 1; min-width: 120px; }
+.list-name { font-weight: 600; font-size: 14px; color: #f1f5f9; }
+.list-type { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; margin-top: 3px; }
+.status-badge { font-size: 11px; font-weight: 500; padding: 3px 10px; border-radius: 20px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+.list-next { font-size: 12px; color: #475569; flex: 2; min-width: 140px; }
+.list-actions { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.edit-btn { background: #1e293b; border: 1px solid #334155; color: #94a3b8; padding: 5px 10px; border-radius: 7px; font-size: 11px; cursor: pointer; }
+.remove-btn { background: #2a1a1a; border: 1px solid #7f1d1d; color: #f87171; padding: 5px 10px; border-radius: 7px; font-size: 11px; cursor: pointer; }
+.move-select { background: #1e293b; border: 1px solid #334155; color: #94a3b8; padding: 5px 8px; border-radius: 7px; font-size: 11px; outline: none; cursor: pointer; }
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
+.modal { background: #0f172a; border: 1px solid #1e293b; border-radius: 14px; padding: 28px; width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; }
+.modal h2 { font-size: 16px; font-weight: 600; color: #f1f5f9; margin-bottom: 20px; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.form-full { grid-column: 1 / -1; }
+.form-grid label { display: block; font-size: 11px; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 5px; }
+.form-grid input, .form-grid select, .form-grid textarea { width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 9px 12px; color: #e2e8f0; font-size: 13px; outline: none; font-family: inherit; resize: vertical; }
+.form-grid input:focus, .form-grid select:focus, .form-grid textarea:focus { border-color: #7c3aed; }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+.cancel-btn { background: #1e293b; border: 1px solid #334155; color: #94a3b8; padding: 8px 16px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+.save-btn { background: #7c3aed; border: none; color: #fff; padding: 8px 20px; border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: 500; }
+.save-btn:hover { background: #6d28d9; }
+@media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } .form-full { grid-column: 1; } .list-row { flex-direction: column; align-items: flex-start; } .list-actions { width: 100%; } }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>Editor Pipeline</h1>
+    <div class="subtitle" id="subtitle">Loading...</div>
+  </div>
+  <div class="header-right">
+    <select id="filter-type" onchange="render()">
+      <option>All</option>
+      <option>Reels</option>
+      <option>Ads</option>
+      <option>YouTube</option>
+    </select>
+    <div class="view-toggle">
+      <button class="tab active" id="tab-board" onclick="switchView('board')">Board</button>
+      <button class="tab" id="tab-list" onclick="switchView('list')">List</button>
+    </div>
+    <button class="add-btn" onclick="openAdd()">+ Add editor</button>
+    <button class="refresh-btn" onclick="loadData()">↺</button>
+  </div>
+</div>
+
+<div id="error-box" style="display:none" class="error"></div>
+<div id="loading" class="loading">Loading pipeline...</div>
+<div id="board-view" style="display:none" class="board"></div>
+<div id="list-view" style="display:none" class="list"></div>
+
+<div id="modal" style="display:none" class="overlay" onclick="closeModal(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <h2 id="modal-title">Add candidate</h2>
+    <div class="form-grid">
+      <div class="form-full"><label>Name</label><input id="f-name" placeholder="Full name" /></div>
+      <div><label>Type</label><select id="f-type"><option>Reels</option><option>Ads</option><option>YouTube</option></select></div>
+      <div><label>Status</label><select id="f-status">
+        <option>Outreached</option><option>Skills Test Sent</option><option>Skills Test Received</option>
+        <option>Paid Trial</option><option>Hired</option><option>Passed</option><option>Bench</option>
+      </select></div>
+      <div><label>Found on</label><input id="f-platform" placeholder="Instagram, Twitter..." /></div>
+      <div><label>Rate</label><input id="f-rate" placeholder="$2,000/mo" /></div>
+      <div class="form-full"><label>Next action</label><input id="f-next" placeholder="Send skills test footage" /></div>
+      <div class="form-full"><label>Notes</label><textarea id="f-notes" rows="3" placeholder="Gut read, anything notable..."></textarea></div>
+    </div>
+    <div class="modal-actions">
+      <button class="cancel-btn" onclick="document.getElementById('modal').style.display='none'">Cancel</button>
+      <button class="save-btn" onclick="saveCandidate()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const WEBHOOK = 'https://script.google.com/a/macros/erickargueta.com/s/AKfycbzfDvSKxxcHtbmg-Zrsyje4lOMENdjn62lelyEf_i5xcU5vu55KqobsI9CqaQbrl0LfDg/exec';
+
+const STATUSES = ['Outreached','Skills Test Sent','Skills Test Received','Paid Trial','Hired','Passed','Bench'];
+const TYPE_COLOR = { Reels: '#e879f9', Ads: '#38bdf8', YouTube: '#f97316' };
+const STATUS_DOT = {
+  'Outreached': '#64748b', 'Skills Test Sent': '#8b5cf6', 'Skills Test Received': '#3b82f6',
+  'Paid Trial': '#10b981', 'Hired': '#22c55e', 'Passed': '#ef4444', 'Bench': '#f59e0b'
+};
+const STATUS_COLOR = {
+  'Outreached': '#475569', 'Skills Test Sent': '#7c3aed', 'Skills Test Received': '#2563eb',
+  'Paid Trial': '#059669', 'Hired': '#15803d', 'Passed': '#dc2626', 'Bench': '#d97706'
+};
+
+let candidates = [];
+let editId = null;
+let currentView = 'board';
+
+async function loadData() {
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('board-view').style.display = 'none';
+  document.getElementById('list-view').style.display = 'none';
+  showError(null);
+  try {
+    const res = await fetch(WEBHOOK);
+    const json = await res.json();
+    if (json.status === 'success' && json.data && json.data.length > 1) {
+      candidates = json.data.slice(1).filter(r => r[0]).map((r, i) => ({
+        id: i, name: r[0]||'', editorType: r[1]||'YouTube', status: r[2]||'Outreached',
+        platformFound: r[3]||'', rate: r[4]||'', notes: r[5]||'', nextAction: r[7]||''
+      }));
+    } else {
+      candidates = [];
+    }
+  } catch(e) {
+    showError('Could not load data from Google Sheet. Check your connection.');
+  }
+  document.getElementById('loading').style.display = 'none';
+  render();
+}
+
+async function saveAll() {
+  document.getElementById('subtitle').innerHTML = '<span class="saving">saving...</span>';
+  const rows = [
+    ['Name','Editor Type','Status','Platform Found','Rate','Notes','Last Contacted','Next Action'],
+    ...candidates.map(c => [c.name, c.editorType, c.status, c.platformFound, c.rate, c.notes, new Date().toISOString().slice(0,10), c.nextAction])
+  ];
+  try {
+    await fetch(WEBHOOK, {
+      method: 'POST', mode: 'no-cors',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'overwrite', rows })
+    });
+  } catch(e) {}
+  updateSubtitle();
+}
+
+function updateSubtitle() {
+  document.getElementById('subtitle').textContent = candidates.length + ' candidates';
+}
+
+function showError(msg) {
+  const el = document.getElementById('error-box');
+  if (msg) { el.textContent = msg; el.style.display = 'block'; }
+  else { el.style.display = 'none'; }
+}
+
+function switchView(v) {
+  currentView = v;
+  document.getElementById('tab-board').classList.toggle('active', v === 'board');
+  document.getElementById('tab-list').classList.toggle('active', v === 'list');
+  render();
+}
+
+function render() {
+  const filterType = document.getElementById('filter-type').value;
+  const filtered = candidates.filter(c => filterType === 'All' || c.editorType === filterType);
+  document.getElementById('board-view').style.display = currentView === 'board' ? 'flex' : 'none';
+  document.getElementById('list-view').style.display = currentView === 'list' ? 'flex' : 'none';
+  updateSubtitle();
+
+  if (currentView === 'board') {
+    const board = document.getElementById('board-view');
+    board.innerHTML = '';
+    STATUSES.forEach(status => {
+      const cols = filtered.filter(c => c.status === status);
+      const col = document.createElement('div');
+      col.className = 'column';
+      col.innerHTML = `<div class="col-header"><span class="dot" style="background:${STATUS_DOT[status]}"></span><span class="col-title">${status}</span><span class="col-count">${cols.length}</span></div>`;
+      cols.forEach(c => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.onclick = () => openEdit(c);
+        card.innerHTML = `<div class="card-name">${c.name}</div><div class="card-type" style="color:${TYPE_COLOR[c.editorType]}">${c.editorType}</div>${c.nextAction ? `<div class="card-next">→ ${c.nextAction}</div>` : ''}${c.platformFound ? `<div class="card-platform">${c.platformFound}</div>` : ''}`;
+        col.appendChild(card);
+      });
+      board.appendChild(col);
+    });
+  }
+
+  if (currentView === 'list') {
+    const list = document.getElementById('list-view');
+    list.innerHTML = filtered.length === 0 ? '<div class="empty">No candidates yet. Add one above.</div>' : '';
+    filtered.forEach(c => {
+      const row = document.createElement('div');
+      row.className = 'list-row';
+      const sc = STATUS_COLOR[c.status] || '#475569';
+      const sd = STATUS_DOT[c.status] || '#64748b';
+      row.innerHTML = `
+        <div class="list-main"><div class="list-name">${c.name}</div><div class="list-type" style="color:${TYPE_COLOR[c.editorType]}">${c.editorType}</div></div>
+        <div><span class="status-badge" style="background:${sc}22;color:${sc};border:1px solid ${sc}44"><span style="width:6px;height:6px;border-radius:50%;background:${sd};display:inline-block"></span>${c.status}</span></div>
+        ${c.nextAction ? `<div class="list-next">→ ${c.nextAction}</div>` : ''}
+        <div class="list-actions">
+          <select class="move-select" onchange="moveStatus(${c.id}, this.value)">${STATUSES.map(s => `<option${s===c.status?' selected':''}>${s}</option>`).join('')}</select>
+          <button class="edit-btn" onclick="openEdit(${JSON.stringify(c).replace(/"/g,'&quot;')})">Edit</button>
+          <button class="remove-btn" onclick="removeCandidate(${c.id})">×</button>
+        </div>`;
+      list.appendChild(row);
+    });
+  }
+}
+
+function openAdd() {
+  editId = null;
+  document.getElementById('modal-title').textContent = 'Add candidate';
+  document.getElementById('f-name').value = '';
+  document.getElementById('f-type').value = 'YouTube';
+  document.getElementById('f-status').value = 'Outreached';
+  document.getElementById('f-platform').value = '';
+  document.getElementById('f-rate').value = '';
+  document.getElementById('f-next').value = '';
+  document.getElementById('f-notes').value = '';
+  document.getElementById('modal').style.display = 'flex';
+}
+
+function openEdit(c) {
+  if (typeof c === 'string') c = JSON.parse(c);
+  editId = c.id;
+  document.getElementById('modal-title').textContent = 'Edit candidate';
+  document.getElementById('f-name').value = c.name;
+  document.getElementById('f-type').value = c.editorType;
+  document.getElementById('f-status').value = c.status;
+  document.getElementById('f-platform').value = c.platformFound;
+  document.getElementById('f-rate').value = c.rate;
+  document.getElementById('f-next').value = c.nextAction;
+  document.getElementById('f-notes').value = c.notes;
+  document.getElementById('modal').style.display = 'flex';
+}
+
+function closeModal(e) {
+  if (e.target.id === 'modal') document.getElementById('modal').style.display = 'none';
+}
+
+async function saveCandidate() {
+  const name = document.getElementById('f-name').value.trim();
+  if (!name) return;
+  const data = {
+    name, editorType: document.getElementById('f-type').value,
+    status: document.getElementById('f-status').value,
+    platformFound: document.getElementById('f-platform').value,
+    rate: document.getElementById('f-rate').value,
+    nextAction: document.getElementById('f-next').value,
+    notes: document.getElementById('f-notes').value
+  };
+  if (editId !== null) {
+    candidates = candidates.map(c => c.id === editId ? {...data, id: editId} : c);
+  } else {
+    candidates.push({...data, id: Date.now()});
+  }
+  document.getElementById('modal').style.display = 'none';
+  render();
+  await saveAll();
+}
+
+async function moveStatus(id, status) {
+  candidates = candidates.map(c => c.id === id ? {...c, status} : c);
+  render();
+  await saveAll();
+}
+
+async function removeCandidate(id) {
+  candidates = candidates.filter(c => c.id !== id);
+  render();
+  await saveAll();
+}
+
+loadData();
+</script>
+</body>
+</html>
